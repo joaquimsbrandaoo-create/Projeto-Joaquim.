@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lista de Alunos</title>
+
+<style>
+:root{
+    --primary:#2563eb;
+    --primary-dark:#1d4ed8;
+    --bg:#f4f7fb;
+    --card:#ffffff;
+    --text:#1f2937;
+    --border:#e5e7eb;
+}
+
+*{
+    margin:0;
+    padding:0;
+    box-sizing:border-box;
+}
+
+body{
+    font-family:Arial, Helvetica, sans-serif;
+    background:var(--bg);
+    color:var(--text);
+    min-height:100vh;
+    padding:30px 15px;
+}
+
+.container{
+    max-width:800px;
+    margin:0 auto;
+}
+
+.card{
+    background:var(--card);
+    border-radius:16px;
+    padding:24px;
+    box-shadow:0 10px 25px rgba(0,0,0,.08);
+}
+
+h1{
+    text-align:center;
+    margin-bottom:24px;
+    color:var(--primary);
+}
+
+.form{
+    display:flex;
+    gap:10px;
+    margin-bottom:25px;
+}
+
+input{
+    flex:1;
+    padding:14px;
+    border:1px solid var(--border);
+    border-radius:10px;
+    font-size:16px;
+    outline:none;
+}
+
+input:focus{
+    border-color:var(--primary);
+}
+
+button{
+    padding:14px 22px;
+    border:none;
+    border-radius:10px;
+    background:var(--primary);
+    color:white;
+    cursor:pointer;
+    font-size:16px;
+    font-weight:bold;
+    transition:.2s;
+}
+
+button:hover{
+    background:var(--primary-dark);
+}
+
+.status{
+    margin-bottom:15px;
+    min-height:22px;
+    color:#16a34a;
+    font-weight:bold;
+}
+
+.table-wrapper{
+    overflow:auto;
+}
+
+table{
+    width:100%;
+    border-collapse:collapse;
+}
+
+thead{
+    background:var(--primary);
+    color:white;
+}
+
+th, td{
+    padding:12px;
+    text-align:left;
+}
+
+tbody tr:nth-child(odd){
+    background:#f8fafc;
+}
+
+tbody tr:nth-child(even){
+    background:#ffffff;
+}
+
+tbody tr:hover{
+    background:#eaf2ff;
+}
+
+.loading{
+    text-align:center;
+    padding:20px;
+    color:#6b7280;
+}
+
+@media(max-width:600px){
+
+    .form{
+        flex-direction:column;
+    }
+
+    button{
+        width:100%;
+    }
+}
+</style>
+</head>
+<body>
+
+<div class="container">
+    <div class="card">
+
+        <h1>Lista de Alunos</h1>
+
+        <div class="form">
+            <input
+                type="text"
+                id="studentName"
+                placeholder="Digite o nome do aluno"
+            >
+            <button id="saveBtn">
+                Salvar
+            </button>
+        </div>
+
+        <div class="status" id="status"></div>
+
+        <div class="table-wrapper">
+            <table>
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Nome</th>
+                    </tr>
+                </thead>
+                <tbody id="studentsBody">
+                    <tr>
+                        <td colspan="2" class="loading">
+                            Carregando...
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+    </div>
+</div>
+
+<script>
+/*
+=================================================
+CONFIGURAÇÃO
+Cole aqui a URL do Web App do Google Apps Script
+=================================================
+*/
+const CONFIG = {
+    WEB_APP_URL: "COLE_AQUI_A_URL_DO_WEB_APP"
+};
+
+const statusEl = document.getElementById("status");
+const tbody = document.getElementById("studentsBody");
+const input = document.getElementById("studentName");
+const button = document.getElementById("saveBtn");
+
+/*
+=================================================
+JSONP
+Evita problemas de CORS no GitHub Pages
+=================================================
+*/
+function jsonp(url){
+    return new Promise((resolve, reject)=>{
+
+        const callbackName =
+            "jsonp_" +
+            Date.now() +
+            "_" +
+            Math.floor(Math.random()*100000);
+
+        window[callbackName] = function(data){
+            resolve(data);
+
+            delete window[callbackName];
+
+            if(script.parentNode){
+                script.parentNode.removeChild(script);
+            }
+        };
+
+        const script = document.createElement("script");
+
+        script.onerror = function(){
+            reject(new Error("Erro ao carregar JSONP"));
+        };
+
+        script.src =
+            url +
+            (url.includes("?") ? "&" : "?") +
+            "callback=" +
+            callbackName;
+
+        document.body.appendChild(script);
+    });
+}
+
+async function loadStudents(){
+
+    try{
+
+        const data = await jsonp(
+            CONFIG.WEB_APP_URL +
+            "?action=list"
+        );
+
+        renderStudents(data.students || []);
+
+    }catch(error){
+
+        console.error(error);
+
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="2">
+                    Erro ao carregar alunos.
+                </td>
+            </tr>
+        `;
+    }
+}
+
+function renderStudents(students){
+
+    if(!students.length){
+
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="2">
+                    Nenhum aluno cadastrado.
+                </td>
+            </tr>
+        `;
+
+        return;
+    }
+
+    tbody.innerHTML = students
+        .map((student,index)=>`
+            <tr>
+                <td>${index + 1}</td>
+                <td>${escapeHtml(student.nome)}</td>
+            </tr>
+        `)
+        .join("");
+}
+
+function escapeHtml(text){
+    const div = document.createElement("div");
+    div.innerText = text;
+    return div.innerHTML;
+}
+
+async function saveStudent(){
+
+    const name = input.value.trim();
+
+    if(!name){
+        alert("Digite o nome do aluno.");
+        input.focus();
+        return;
+    }
+
+    button.disabled = true;
+    statusEl.textContent = "Salvando...";
+
+    try{
+
+        const url =
+            CONFIG.WEB_APP_URL +
+            "?action=add&name=" +
+            encodeURIComponent(name);
+
+        const response = await jsonp(url);
+
+        if(response.success){
+
+            statusEl.textContent =
+                "Aluno salvo com sucesso.";
+
+            input.value = "";
+
+            renderStudents(response.students || []);
+
+        }else{
+
+            statusEl.textContent =
+                response.message ||
+                "Erro ao salvar.";
+        }
+
+    }catch(error){
+
+        console.error(error);
+
+        statusEl.textContent =
+            "Erro ao comunicar com o servidor.";
+
+    }finally{
+
+        button.disabled = false;
+    }
+}
+
+button.addEventListener("click", saveStudent);
+
+input.addEventListener("keydown", function(e){
+    if(e.key === "Enter"){
+        saveStudent();
+    }
+});
+
+loadStudents();
+</script>
+
+</body>
+</html>
